@@ -1397,6 +1397,7 @@ export type ManagedGitWorktreeBranchInspection = {
   worktreePath: string;
   expectedBranchName: string | null;
   actualBranchName: string | null;
+  actualHeadSha: string | null;
 };
 
 function parseGitWorktreeListPorcelain(raw: string): GitWorktreeListEntry[] {
@@ -1535,6 +1536,7 @@ export async function inspectManagedGitWorktreeBranch(input: {
     worktreePath,
     expectedBranchName,
     actualBranchName: null,
+    actualHeadSha: null,
   };
 
   if (!await directoryExists(worktreePath)) {
@@ -1586,6 +1588,7 @@ export async function inspectManagedGitWorktreeBranch(input: {
     ["symbolic-ref", "--quiet", "--short", "HEAD"],
     worktreePath,
   ).catch(() => null);
+  const actualHeadSha = await runGit(["rev-parse", "HEAD"], worktreePath).catch(() => null);
   if (expectedBranchName && actualBranchName !== expectedBranchName) {
     return {
       ...base,
@@ -1594,6 +1597,7 @@ export async function inspectManagedGitWorktreeBranch(input: {
       reasonCode: "branch_mismatch",
       repoRoot,
       actualBranchName,
+      actualHeadSha,
     };
   }
 
@@ -1604,6 +1608,7 @@ export async function inspectManagedGitWorktreeBranch(input: {
     reasonCode: null,
     repoRoot,
     actualBranchName,
+    actualHeadSha,
   };
 }
 
@@ -1644,6 +1649,7 @@ export function formatManagedGitWorktreeBranchInspection(input: ManagedGitWorktr
     worktreePath: input.worktreePath,
     expectedBranchName: input.expectedBranchName,
     actualBranchName: input.actualBranchName,
+    actualHeadSha: input.actualHeadSha,
   };
 }
 

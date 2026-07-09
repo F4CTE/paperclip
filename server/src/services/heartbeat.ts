@@ -1650,7 +1650,12 @@ export async function assertGitSensitiveAdapterWorkspaceValid(input: {
       fail(
         "git_worktree_branch_mismatch",
         `Issue ${issue.identifier ?? issue.id} expected git worktree branch "${expectedManagedBranchName}" at "${effectiveCwd}", but ${inspection.reason ?? "the checked-out branch could not be verified"}.`,
-        { managedGitWorktreeBranch: formatManagedGitWorktreeBranchInspection(inspection) },
+        {
+          expectedBranchName: inspection.expectedBranchName,
+          actualBranchName: inspection.actualBranchName,
+          actualHeadSha: inspection.actualHeadSha,
+          managedGitWorktreeBranch: formatManagedGitWorktreeBranchInspection(inspection),
+        },
       );
     }
   }

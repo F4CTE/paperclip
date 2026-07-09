@@ -383,9 +383,10 @@ describe("assertGitSensitiveAdapterWorkspaceValid", () => {
       await runGit(repoRoot, ["commit", "-m", "Initial commit"]);
       await runGit(repoRoot, ["worktree", "add", "-b", recordedBranch, worktreePath, "HEAD"]);
       await runGit(worktreePath, ["checkout", "-b", actualBranch]);
+      const actualHeadSha = (await execFile("git", ["rev-parse", "HEAD"], { cwd: worktreePath })).stdout.trim();
 
       const input = buildWorkspaceValidationInput();
-      await expectWorkspaceValidationFailure(
+      await expect(assertGitSensitiveAdapterWorkspaceValid(
         buildWorkspaceValidationInput({
           resolvedWorkspace: buildResolvedWorkspace({ cwd: worktreePath }),
           executionWorkspace: {
@@ -405,9 +406,21 @@ describe("assertGitSensitiveAdapterWorkspaceValid", () => {
             branchName: recordedBranch,
           },
         }),
-        "git_worktree_branch_mismatch",
-        `expected git worktree branch "${recordedBranch}"`,
-      );
+      )).rejects.toMatchObject({
+        code: "workspace_validation_failed",
+        message: expect.stringContaining(`expected git worktree branch "${recordedBranch}"`),
+        resultJson: {
+          workspaceValidation: expect.objectContaining({
+            reason: "git_worktree_branch_mismatch",
+            issueId: "issue-1",
+            expectedBranchName: recordedBranch,
+            actualBranchName: actualBranch,
+            actualHeadSha,
+            executionWorkspaceCwd: worktreePath,
+            persistedProviderRef: worktreePath,
+          }),
+        },
+      });
     } finally {
       await fs.rm(repoRoot, { recursive: true, force: true });
       await fs.rm(worktreeParent, { recursive: true, force: true });
