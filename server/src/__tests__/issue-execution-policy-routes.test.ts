@@ -400,7 +400,92 @@ describe("issue execution policy routes", () => {
       "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       expect.objectContaining({
         status: "in_review",
+        executionPolicy: expect.objectContaining({
+          monitor: expect.objectContaining({
+            nextCheckAt: "2026-12-01T12:00:00.000Z",
+            notes: "Wait for external QA report.",
+            scheduledBy: "assignee",
+          }),
+        }),
         monitorNextCheckAt: new Date("2026-12-01T12:00:00.000Z"),
+        monitorNotes: "Wait for external QA report.",
+        monitorScheduledBy: "assignee",
+        executionState: expect.objectContaining({
+          monitor: expect.objectContaining({
+            status: "scheduled",
+            nextCheckAt: "2026-12-01T12:00:00.000Z",
+            notes: "Wait for external QA report.",
+            scheduledBy: "assignee",
+          }),
+        }),
+      }),
+    );
+  });
+
+  it("persists an assigned agent monitor on an in_progress issue before review", async () => {
+    const issue = {
+      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      companyId: "company-1",
+      status: "in_progress",
+      assigneeAgentId: "33333333-3333-4333-8333-333333333333",
+      assigneeUserId: null,
+      createdByUserId: "local-board",
+      identifier: "PAP-1008",
+      title: "Persist monitor schedule",
+      executionPolicy: null,
+      executionState: null,
+      monitorAttemptCount: 0,
+      monitorNextCheckAt: null,
+      monitorLastTriggeredAt: null,
+      monitorNotes: null,
+      monitorScheduledBy: null,
+    };
+    mockIssueService.getById.mockResolvedValue(issue);
+    mockIssueService.update.mockImplementation(async (_id: string, patch: Record<string, unknown>) => ({
+      ...issue,
+      ...patch,
+      updatedAt: new Date(),
+    }));
+
+    const res = await request(await createApp({
+      type: "agent",
+      agentId: "33333333-3333-4333-8333-333333333333",
+      companyId: "company-1",
+      runId: "run-1",
+    }))
+      .patch("/api/issues/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+      .send({
+        executionPolicy: {
+          monitor: {
+            nextCheckAt: "2026-12-02T12:00:00.000Z",
+            scheduledBy: "board",
+            notes: "Wait for deploy verification.",
+          },
+        },
+      });
+
+    expect(res.status).toBe(200);
+    expect(mockIssueService.update).toHaveBeenCalledWith(
+      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      expect.objectContaining({
+        executionPolicy: expect.objectContaining({
+          monitor: expect.objectContaining({
+            nextCheckAt: "2026-12-02T12:00:00.000Z",
+            notes: "Wait for deploy verification.",
+            scheduledBy: "assignee",
+          }),
+        }),
+        monitorNextCheckAt: new Date("2026-12-02T12:00:00.000Z"),
+        monitorNotes: "Wait for deploy verification.",
+        monitorScheduledBy: "assignee",
+        executionState: expect.objectContaining({
+          monitor: expect.objectContaining({
+            status: "scheduled",
+            nextCheckAt: "2026-12-02T12:00:00.000Z",
+            notes: "Wait for deploy verification.",
+            scheduledBy: "assignee",
+          }),
+        }),
       }),
     );
   });

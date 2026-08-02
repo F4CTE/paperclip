@@ -26,6 +26,7 @@ import {
 } from "./helpers/embedded-postgres.js";
 import { heartbeatService } from "../services/heartbeat.ts";
 import { normalizeIssueExecutionPolicy, parseIssueExecutionState } from "../services/issue-execution-policy.ts";
+import { issueService } from "../services/issues.ts";
 
 const embeddedPostgresSupport = await getEmbeddedPostgresTestSupport();
 const describeEmbeddedPostgres = embeddedPostgresSupport.supported ? describe : describe.skip;
@@ -269,6 +270,50 @@ describeEmbeddedPostgres("issue monitor scheduler", () => {
       .where(eq(activityLog.entityId, issueId))
       .then((rows) => rows.map((row) => row.action));
     expect(activity).toContain("issue.monitor_triggered");
+  });
+
+  it("wakes an in_review monitor persisted through an issue service update", async () => {
+    const { issueId, agentId } = await seedFixture({ issueStatus: "in_review" });
+    await db.update(issues).set({
+      executionPolicy: null,
+      executionState: null,
+      monitorNextCheckAt: null,
+      monitorWakeRequestedAt: null,
+      monitorNotes: null,
+      monitorScheduledBy: null,
+    }).where(eq(issues.id, issueId));
+
+    await issueService(db).update(issueId, {
+      executionPolicy: {
+        mode: "normal",
+        commentRequired: true,
+        stages: [],
+        monitor: {
+          nextCheckAt: "2026-04-11T12:30:00.000Z",
+          notes: "Wait for the review report.",
+          scheduledBy: "assignee",
+        },
+      },
+    });
+
+    const heartbeat = heartbeatService(db);
+    const result = await heartbeat.tickTimers(new Date("2026-04-11T12:31:00.000Z"));
+
+    expect(result.enqueued).toBe(1);
+    const wakeup = await db
+      .select()
+      .from(agentWakeupRequests)
+      .where(eq(agentWakeupRequests.agentId, agentId))
+      .then((rows) => rows[0] ?? null);
+    expect(wakeup).toMatchObject({
+      agentId,
+      reason: "issue_monitor_due",
+    });
+    expect(wakeup?.payload).toMatchObject({
+      issueId,
+      nextCheckAt: "2026-04-11T12:30:00.000Z",
+      monitorNotes: "Wait for the review report.",
+    });
   });
 
   it("wakes a cross-agent review participant for provider quota monitors", async () => {

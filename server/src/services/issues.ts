@@ -7038,12 +7038,48 @@ export function issueService(db: Db) {
         delete issueData.executionWorkspaceSettings;
       }
 
+      // Keep the scheduler's scalar columns in sync when a service caller
+      // updates the JSON execution policy directly. The HTTP route normally
+      // supplies these fields through the execution-policy transition, but
+      // service callers must not persist a policy that the heartbeat scheduler
+      // cannot see.
+      const monitorStatus = issueData.status ?? existing.status;
+      const monitorAssigneeAgentId = issueData.assigneeAgentId !== undefined
+        ? issueData.assigneeAgentId
+        : existing.assigneeAgentId;
+      const monitorAssigneeUserId = issueData.assigneeUserId !== undefined
+        ? issueData.assigneeUserId
+        : existing.assigneeUserId;
+      const requestedMonitor = issueData.executionPolicy === undefined
+        ? null
+        : normalizeIssueExecutionPolicy(issueData.executionPolicy)?.monitor ?? null;
+      const monitor = requestedMonitor &&
+        Boolean(monitorAssigneeAgentId) &&
+        !monitorAssigneeUserId &&
+        (monitorStatus === "in_progress" || monitorStatus === "in_review")
+        ? requestedMonitor
+        : null;
+
       if (issueData.status) {
         assertTransition(existing.status, issueData.status);
       }
 
       const patch: Partial<typeof issues.$inferInsert> = {
         ...issueData,
+        ...(monitor
+          ? {
+              monitorNextCheckAt:
+                issueData.monitorNextCheckAt === undefined
+                  ? new Date(monitor.nextCheckAt)
+                  : issueData.monitorNextCheckAt,
+              monitorWakeRequestedAt:
+                issueData.monitorWakeRequestedAt === undefined ? null : issueData.monitorWakeRequestedAt,
+              monitorNotes:
+                issueData.monitorNotes === undefined ? monitor.notes ?? null : issueData.monitorNotes,
+              monitorScheduledBy:
+                issueData.monitorScheduledBy === undefined ? monitor.scheduledBy : issueData.monitorScheduledBy,
+            }
+          : {}),
         updatedAt: new Date(),
       };
       if (existing.status !== "blocked" && issueData.status === "blocked") {

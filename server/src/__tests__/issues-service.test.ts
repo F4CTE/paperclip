@@ -3765,6 +3765,72 @@ describeEmbeddedPostgres("issueService blockers and dependency wake readiness", 
     });
   });
 
+  it("persists monitor scheduler columns when an execution policy update includes a monitor", async () => {
+    const companyId = randomUUID();
+    const agentId = randomUUID();
+    const issueId = randomUUID();
+    const nextCheckAt = "2026-12-03T12:00:00.000Z";
+
+    await db.insert(companies).values({
+      id: companyId,
+      name: "Paperclip",
+      issuePrefix: `T${companyId.replace(/-/g, "").slice(0, 6).toUpperCase()}`,
+      requireBoardApprovalForNewAgents: false,
+    });
+    await db.insert(agents).values({
+      id: agentId,
+      companyId,
+      name: "Assignee",
+      role: "developer",
+      status: "active",
+      adapterType: "claude_local",
+      adapterConfig: {},
+      runtimeConfig: {},
+      permissions: {},
+    });
+    await db.insert(issues).values({
+      id: issueId,
+      companyId,
+      identifier: "PAP-15047",
+      title: "Persist monitor columns",
+      status: "in_progress",
+      priority: "medium",
+      assigneeAgentId: agentId,
+    });
+
+    await svc.update(issueId, {
+      executionPolicy: {
+        stages: [],
+        monitor: {
+          nextCheckAt,
+          notes: "Wait for the external report.",
+          scheduledBy: "assignee",
+        },
+      },
+    });
+
+    const [persisted] = await db
+      .select({
+        executionPolicy: issues.executionPolicy,
+        monitorNextCheckAt: issues.monitorNextCheckAt,
+        monitorNotes: issues.monitorNotes,
+        monitorScheduledBy: issues.monitorScheduledBy,
+      })
+      .from(issues)
+      .where(eq(issues.id, issueId));
+
+    expect(persisted?.executionPolicy).toMatchObject({
+      monitor: {
+        nextCheckAt,
+        notes: "Wait for the external report.",
+        scheduledBy: "assignee",
+      },
+    });
+    expect(persisted?.monitorNextCheckAt?.toISOString()).toBe(nextCheckAt);
+    expect(persisted?.monitorNotes).toBe("Wait for the external report.");
+    expect(persisted?.monitorScheduledBy).toBe("assignee");
+  });
+
   it("persists blocked-by relations and exposes both blockedBy and blocks summaries", async () => {
     const companyId = randomUUID();
     await db.insert(companies).values({
